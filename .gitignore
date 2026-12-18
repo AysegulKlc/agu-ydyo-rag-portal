@@ -14,7 +14,10 @@ dist/
 # Foundry Local model cache (indirilen modeller - GB seviyesinde, repoya girmemeli)
 foundry_local_data/
 
-# SQLite veritabanı (yerel indeks, repoya girmemeli)
+# Eski proje doküman klasörü (varsa)
+data/docs/
+
+# SQLite veritabanı (yerel indeks, repoya girmemeli; bulut için data/agu_chunks_preview.jsonl kullanılır)
 db/rag.db
 db/*.db
 db/*.sqlite3

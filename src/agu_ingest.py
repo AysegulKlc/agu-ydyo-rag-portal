@@ -305,9 +305,16 @@ def main() -> None:
               f"parça={len(chunks)} kısa(<80)={short}\n   ilk etiketler: {labels[:12]}")
 
         for c in chunks:
-            preview_rows.append({"file": doc.file, "status": doc.status, "year": doc.year,
-                                 "label": c.label, "page": c.page, "part": c.part,
-                                 "text": c.text[:300]})
+            preview_rows.append({
+                "file": doc.file,
+                "title": doc.title,
+                "status": doc.status,
+                "year": doc.year,
+                "label": c.label,
+                "page": c.page,
+                "part": c.part,
+                "text": c.text,
+            })
         if args.inspect or not chunks:
             continue
 

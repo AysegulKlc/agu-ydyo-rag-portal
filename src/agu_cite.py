@@ -90,10 +90,11 @@ GLOSSARY: list[tuple[tuple[str, ...], str]] = [
     (("withdraw", "withdrawal", "drop a course"), "dersten çekilme"),
     (("holiday", "bayram", "tatil", "ramazan", "kurban"), "resmî tatil resmi tatiller bayram genel tatil"),
     (("calendar", "semester start", "classes start", "start date"), "akademik takvim başlangıç tarihi"),
-    (("passing grade", "minimum grade", "pass the"), "başarı notu geçme notu"),
+    (("passing grade", "minimum grade", "pass the"), "başarı notu geçme notu 70"),
     (("business day", "within how many days", "deadline"), "iş günü süre"),
     (("exemption", "proficiency", "placement exam"), "muafiyet seviye tespit sınavı"),
     (("registration", "enroll"), "ders kaydı kayıt"),
+    (("curriculum", "presentation skills", "prerequisite", "ects"), "curriculum prerequisite ects"),
 ]
 
 

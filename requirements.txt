@@ -1,19 +1,8 @@
-# Foundry Local SDK - yerel model yönetimi + chat/embedding client'ları
-# (Windows'ta WinML hızlandırması için "foundry-local-sdk-winml" alternatifi de kullanılabilir)
-foundry-local-sdk>=1.2.0
-openai>=1.0.0
-
-# Vektör / benzerlik hesaplamaları
-numpy>=1.26
-
-# PDF okuma, tablo çıkarımı ve OCR görüntü işleme
-pypdfium2>=4.0
-pdfplumber>=0.11
-pypdf>=4.0
-pillow>=10.0
-
-# Web arayüzü
+# Streamlit Community Cloud (Linux) uyumlu hafif bağımlılıklar
 streamlit>=1.38
-
-# Testler
+numpy>=1.26
+pypdf>=4.0
+pdfplumber>=0.11
+pypdfium2>=4.0
+pillow>=10.0
 pytest>=8.0

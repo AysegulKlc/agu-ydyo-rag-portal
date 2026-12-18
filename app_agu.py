@@ -10,7 +10,7 @@ import re
 
 import streamlit as st
 
-from src import agu_store
+from src import agu_store, config
 from src.agu_calendar import (
     FULL_DAY_HOLIDAYS,
     HALF_DAY_HOLIDAYS,
@@ -19,7 +19,8 @@ from src.agu_calendar import (
     check_date_status,
 )
 from src.agu_cite import build_label
-from src.agu_rag import ROLE_HINTS, answer_query
+from src.agu_cloud import list_cloud_documents
+from src.agu_rag import ROLE_HINTS, answer_query, get_runtime_mode
 
 st.set_page_config(
     page_title="AGU YDYO Regulation & SOP Decision Portal",
@@ -151,6 +152,40 @@ def _inject_portal_css() -> None:
             font-weight: 600;
             padding-top: 9px;
             white-space: nowrap;
+        }
+        .mode-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 0.80rem;
+            font-weight: 600;
+            letter-spacing: 0.01em;
+            white-space: nowrap;
+        }
+        .mode-pill-local {
+            background: rgba(16, 185, 129, 0.16);
+            border: 1px solid rgba(110, 231, 183, 0.45);
+            color: #D1FAE5;
+        }
+        .mode-pill-cloud {
+            background: rgba(56, 189, 248, 0.16);
+            border: 1px solid rgba(125, 211, 252, 0.45);
+            color: #E0F2FE;
+        }
+        .mode-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .mode-dot-local { background: #34D399; }
+        .mode-dot-cloud { background: #38BDF8; }
+        .mode-pill-wrap {
+            display: flex;
+            justify-content: flex-end;
+            padding-top: 4px;
         }
         .st-key-portal_banner [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
             background-color: #FFFFFF !important;
@@ -417,13 +452,16 @@ def _init_state() -> None:
 
 
 def _render_banner() -> None:
+    mode, mode_label = get_runtime_mode()
+    pill_cls = "mode-pill-local" if mode == "local" else "mode-pill-cloud"
+    dot_cls = "mode-dot-local" if mode == "local" else "mode-dot-cloud"
     with st.container(key="portal_banner"):
         st.markdown(
             '<div class="portal-title">AGU YDYO Regulation &amp; SOP Decision Portal</div>'
             '<div class="portal-subtitle">Industrial Engineering Project — Abdullah Gül University</div>',
             unsafe_allow_html=True,
         )
-        c_lbl, c_sel, _ = st.columns([0.55, 2.6, 6.85], vertical_alignment="center")
+        c_lbl, c_sel, c_mode = st.columns([0.55, 2.7, 6.75], vertical_alignment="center")
         with c_lbl:
             st.markdown('<div class="role-label">Role</div>', unsafe_allow_html=True)
         with c_sel:
@@ -432,6 +470,15 @@ def _render_banner() -> None:
                 options=ROLES,
                 key="role",
                 label_visibility="collapsed",
+            )
+        with c_mode:
+            st.markdown(
+                f'<div class="mode-pill-wrap">'
+                f'<span class="mode-pill {pill_cls}">'
+                f'<span class="mode-dot {dot_cls}"></span>'
+                f"Mode: {html.escape(mode_label)}"
+                f"</span></div>",
+                unsafe_allow_html=True,
             )
 
 
@@ -661,16 +708,21 @@ def _render_calculator_tab() -> None:
             st.dataframe(hol_rows, use_container_width=True, hide_index=True)
 
 
-def _load_corpus_docs() -> list[dict]:
-    conn = agu_store.connect()
-    try:
-        return agu_store.list_documents(conn)
-    finally:
-        conn.close()
+def _load_corpus_docs() -> tuple[list[dict], str]:
+    mode, _ = get_runtime_mode()
+    if mode == "local" and config.DB_PATH.exists():
+        conn = agu_store.connect()
+        try:
+            docs = agu_store.list_documents(conn)
+            if docs:
+                return docs, "SQLite (`db/rag.db`)"
+        finally:
+            conn.close()
+    return list_cloud_documents(), "pre-indexed JSONL (`data/agu_chunks_preview.jsonl`)"
 
 
 def _render_corpus_tab() -> None:
-    docs = _load_corpus_docs()
+    docs, source_desc = _load_corpus_docs()
     n_total = len(docs)
     n_active = sum(1 for d in docs if d["status"] == "ACTIVE")
     n_sup = sum(1 for d in docs if d["status"] == "SUPERSEDED")
@@ -678,7 +730,7 @@ def _render_corpus_tab() -> None:
 
     with st.container(key="corpus_card"):
         st.subheader("Indexed Regulation Corpus & Document Versions")
-        st.caption("Live metadata read from SQLite (`agu_chunks`). Only ACTIVE documents are authoritative; UNTRUSTED sources are excluded from retrieval.")
+        st.caption(f"Live metadata loaded from {source_desc}. Only ACTIVE documents are authoritative; UNTRUSTED sources are excluded from retrieval.")
 
         st.markdown(
             f'<div class="kpi-grid">'

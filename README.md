@@ -25,10 +25,17 @@ Abdullah Gül Üniversitesi (AGÜ) Yabancı Diller Yüksekokulu (YDYO) yönetmel
 
 ## Kurulum
 
+**Streamlit Community Cloud (Linux — hafif kurulum):**
+```powershell
+pip install -r requirements.txt
+```
+Foundry Local SDK kurulu değilse (veya `AGU_FORCE_CLOUD=1` ayarlandığında) portal otomatik olarak **Cloud Grounded Retrieval** kipine geçer ve önceden indekslenmiş `data/agu_chunks_preview.jsonl` + BM25 + deterministik tatil/iş günü motoruyla kesintisiz çalışır.
+
+**Yerel Foundry Local kurulumu (Windows/macOS tam yerel LLM):**
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-local.txt
 ```
 
 Yerel modeller (`src/config.py`):

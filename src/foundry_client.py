@@ -1,22 +1,30 @@
-"""Foundry Local SDK sarmalayıcısı.
+"""Foundry Local SDK sarmalayıcısı (tembel/lazy import).
 
-FoundryLocalManager singleton'ının başlatılması, modelin catalogdan
-bulunup indirilmesi/yüklenmesi gibi tekrar eden SDK detaylarını burada
-topluyoruz; ingestion ve retrieval/generation modülleri sadece hazır
-bir client istiyor.
+Streamlit Community Cloud (Linux) gibi foundry-local-sdk'nın kurulu olmadığı
+ortamlarda modül import edilirken hata fırlatmaz; is_foundry_available() ile
+erişilebilirlik güvenli şekilde kontrol edilir.
 """
 
-from foundry_local_sdk import Configuration, FoundryLocalManager
+from __future__ import annotations
+
+import importlib.util
 
 from src import config
 
-_manager: FoundryLocalManager | None = None
+_manager = None
 
 
-def get_manager() -> FoundryLocalManager:
+def is_foundry_available() -> bool:
+    """foundry_local_sdk paketi kurulu mu?"""
+    return importlib.util.find_spec("foundry_local_sdk") is not None
+
+
+def get_manager():
     """FoundryLocalManager singleton'ını (gerekirse) başlatıp döner."""
     global _manager
     if _manager is None:
+        from foundry_local_sdk import Configuration, FoundryLocalManager
+
         cfg = Configuration(app_name=config.APP_NAME, model_cache_dir=config.MODEL_CACHE_DIR)
         FoundryLocalManager.initialize(cfg)
         _manager = FoundryLocalManager.instance
