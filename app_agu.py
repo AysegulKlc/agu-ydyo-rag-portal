@@ -31,40 +31,6 @@ st.set_page_config(
 
 ROLES = list(ROLE_HINTS.keys())
 
-QUICK_ROW_1: list[tuple[str, str]] = [
-    (
-        "Attendance & Absence Limit",
-        "What is the attendance requirement and absence limit in the preparatory program?",
-    ),
-    (
-        "Medical Report SOP",
-        "I received a medical report during the semester. Within how many days and where must I submit it?",
-    ),
-    (
-        "Passing Grade & Calendar",
-        "What is the passing grade in the preparatory program and when is the course withdrawal period in Fall 2026-2027?",
-    ),
-    (
-        "Exam Grade Appeal",
-        "How many days do I have to appeal an exam grade after the grades are announced?",
-    ),
-]
-
-QUICK_ROW_2: list[tuple[str, str]] = [
-    (
-        "Curriculum (PREPPS200)",
-        "What is the course code, hours, ECTS, and prerequisite for Presentation Skills (PREPPS200)?",
-    ),
-    (
-        "14 May 2027 Deadline",
-        "If an exam grade is announced on 14 May 2027, how many business days do I have to appeal and what official holidays follow in May 2027?",
-    ),
-    (
-        "24 April 2026 Holiday Check",
-        "Is 24 April 2026 an official public holiday in Turkey?",
-    ),
-]
-
 _MONTHS_EN = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
     "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
@@ -494,11 +460,6 @@ def _render_nav_card() -> None:
                     st.rerun()
 
 
-def _trigger_quick_question(q_text: str) -> None:
-    st.session_state.question_input = q_text
-    st.session_state.pending_question = q_text
-
-
 def _render_deterministic_hint(question: str) -> None:
     d = _extract_mentioned_date(question)
     if d is None:
@@ -537,30 +498,6 @@ def _render_assistant_tab() -> None:
                 submitted = st.form_submit_button("Ask", type="primary", use_container_width=True)
             if submitted and q_val.strip():
                 st.session_state.pending_question = q_val.strip()
-
-        r1_cols = st.columns([1.35, 1.05, 1.30, 1.05])
-        for col, (lbl, prompt_text) in zip(r1_cols, QUICK_ROW_1):
-            with col:
-                st.button(
-                    lbl,
-                    key=f"quick_{lbl}",
-                    type="secondary",
-                    use_container_width=True,
-                    on_click=_trigger_quick_question,
-                    args=(prompt_text,),
-                )
-
-        r2_cols = st.columns([1.20, 1.15, 1.35, 1.05])
-        for col, (lbl, prompt_text) in zip(r2_cols[:3], QUICK_ROW_2):
-            with col:
-                st.button(
-                    lbl,
-                    key=f"quick_{lbl}",
-                    type="secondary",
-                    use_container_width=True,
-                    on_click=_trigger_quick_question,
-                    args=(prompt_text,),
-                )
 
         st.markdown(
             '<p class="portal-footnote">'

@@ -227,7 +227,10 @@ def test_cloud_mode_real_jsonl_and_portal_ui(monkeypatch):
     assert not at.exception
     assert any("Mode: Cloud Grounded Retrieval" in m.value for m in at.markdown)
 
-    at.button(key="quick_Exam Grade Appeal").click().run()
+    at.text_input(key="question_input").set_value(
+        "How many days do I have to appeal an exam grade after the grades are announced?"
+    )
+    at.button[-1].click().run()
     assert not at.exception
     assert any("2 business days" in m.value for m in at.markdown)
 
