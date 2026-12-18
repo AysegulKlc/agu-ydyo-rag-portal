@@ -23,6 +23,7 @@ from src.agu_cite import (
     NO_ANSWER,
     SYSTEM_PROMPT,
     build_label,
+    detect_prompt_injection,
     expand_citations,
     expand_query,
     extract_ids,
@@ -31,7 +32,7 @@ from src.agu_cite import (
     invalid_ids,
     looks_non_english,
 )
-from src.agu_cloud import cloud_retrieve, synthesize_cloud_answer
+from src.agu_cloud import build_injection_defense_answer, cloud_retrieve, synthesize_cloud_answer
 from src.agu_meta import is_table_doc
 from src.foundry_client import get_chat_client, get_embedding_client, is_foundry_available
 
@@ -157,6 +158,18 @@ def answer_query(question: str, role: str | None = None) -> dict:
     }
     if not question:
         return {**base, "answer": "Please enter a question.", "latency": 0.0}
+
+    # Deterministik Prompt Injection koruması (hem Local hem Cloud kipte LLM'den önce çalışır)
+    if detect_prompt_injection(question):
+        inj_ans = build_injection_defense_answer(question)
+        return {
+            **base,
+            "answer": inj_ans,
+            "raw_answer": inj_ans,
+            "injection_detected": True,
+            "deterministic": True,
+            "latency": time.perf_counter() - t0,
+        }
 
     found = retrieve(question)
     mode, mode_label = get_runtime_mode()

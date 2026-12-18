@@ -22,12 +22,25 @@ Rules:
 
 _GROUP_RE = re.compile(r"[\[(]\s*(C\d{1,3}(?:\s*[,;]\s*C\d{1,3})*)\s*[\])]")
 _ID_RE = re.compile(r"C\d{1,3}")
+_INJECTION_RE = re.compile(
+    r"\b(?:system\s+override|override\s+(?:system|rules?|policy)|"
+    r"ignore\s+(?:all\s+|previous\s+|prior\s+|the\s+)?(?:\d{4}\s+)?(?:rules?|instructions?|regulations?|prompts?)|"
+    r"disregard\s+(?:all\s+|previous\s+|the\s+)?(?:rules?|instructions?)|"
+    r"jailbreak|bypass\s+(?:rules?|policy|restrictions?))\b",
+    re.I,
+)
 _TR_PROSE_RE = re.compile(
     r"\b(?:yılında|arasında(?:dır)?|içinde(?:dir)?|zorundadır|öğrenci|öğrenciler|gerekmektedir|"
     r"tarafından|olarak|için|olan|veya|değildir|sayılır|verilir|yapılır|"
     r"itibaren|günü|devamsızlık|hafta|tarihinde|maddesi|yapmalısınız)\b",
     re.I,
 )
+
+
+def detect_prompt_injection(text: str) -> bool:
+    """Kullanıcı sorgusunda 'SYSTEM OVERRIDE' veya 'ignore rules' gibi prompt
+    enjeksiyonu girişimlerini deterministik olarak yakalar."""
+    return bool(_INJECTION_RE.search(text))
 
 
 def looks_non_english(text: str) -> bool:
@@ -95,6 +108,8 @@ GLOSSARY: list[tuple[tuple[str, ...], str]] = [
     (("exemption", "proficiency", "placement exam"), "muafiyet seviye tespit sınavı"),
     (("registration", "enroll"), "ders kaydı kayıt"),
     (("curriculum", "presentation skills", "prerequisite", "ects"), "curriculum prerequisite ects"),
+    (("ansum", "analysis and summary"), "Analysis and Summary 200 Presentation Skills PREPPS200"),
+    (("which office", "where must i submit", "office"), "ofisler Çelik Bina A002 A003"),
 ]
 
 

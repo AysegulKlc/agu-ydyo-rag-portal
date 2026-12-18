@@ -58,8 +58,18 @@ PROCEDURES: list[ProcedureRule] = [
 ]
 
 _LAW_2429 = "ACTIVE · Kanun 2429 Ulusal Bayram ve Genel Tatiller · Madde 1–2 · p.2"
+_LAW_2429_M2 = "ACTIVE · Kanun 2429 Ulusal Bayram ve Genel Tatiller · Madde 2 · p.2"
 _LIST_2026 = "ACTIVE · Resmi Tatiller Listesi 2026 (Tatil Rehberi) · p.1"
 _LIST_2027 = "ACTIVE · Resmi Tatiller Listesi 2027 (Tatil Rehberi) · p.1"
+_CAL_2026_2027 = "ACTIVE · AGÜ Akademik Takvim 2026-2027 · p.1"
+
+# Akademik takvimdeki ara tatiller (Kanun 2429 resmî tatili değildir; idari ofis çalışma durumu için HITL uyarısı üretilir)
+ACADEMIC_BREAK_DATES: dict[date, tuple[str, str]] = {
+    date(2027, 3, 8): ("Spring Semester Mid-Term Break (Bahar Yarıyılı Ara Tatili)", _CAL_2026_2027),
+    date(2027, 3, 12): ("Spring Semester Mid-Term Break (Bahar Yarıyılı Ara Tatili)", _CAL_2026_2027),
+    date(2027, 5, 20): ("Spring Semester Mid-Term Break (Bahar Yarıyılı Ara Tatili)", _CAL_2026_2027),
+    date(2027, 5, 21): ("Spring Semester Mid-Term Break (Bahar Yarıyılı Ara Tatili)", _CAL_2026_2027),
+}
 
 # Tam gün resmî tatiller (iş günü sayılmaz)
 FULL_DAY_HOLIDAYS: dict[date, tuple[str, str]] = {
@@ -284,17 +294,35 @@ def _format_year_holiday_list(year: int) -> str:
 def try_deterministic_holiday_answer(question: str) -> str | None:
     """2026/2027 resmî tatil listesi, belirli tarih tatil kontrolü veya belirli
     tarihli son başvuru günü sorularını %100 deterministik olarak yanıtlar.
-    Eşleşmezse None döner (normal LLM hattı çalışır)."""
+    Eşleşmezse None döner (normal LLM/Cloud hattı çalışır)."""
     q = question.lower()
     is_holiday_q = any(w in q for w in ("holiday", "bayram", "tatil", "resmî", "resmi"))
-    is_deadline_q = any(w in q for w in ("deadline", "appeal", "medical report", "business day"))
+    is_holiday_check_q = bool(
+        re.search(
+            r"(?:is\s+.*holiday|does\s+it\s+count\s+as\s+.*holiday|count\s+as\s+an?\s+official\s+public\s+holiday|official\s+public\s+holiday\??)",
+            q,
+        )
+    )
+    is_deadline_calc_q = any(
+        w in q
+        for w in (
+            "submission deadline",
+            "final deadline",
+            "exact submission",
+            "ended on",
+            "announced on",
+            "appeal",
+            "medical report",
+            "excuse",
+        )
+    ) or ("deadline" in q and not is_holiday_check_q)
 
-    # 1. Belirli bir 2026/2027 tarihi içeren sorular (örn. "24 April 2026", "14 May 2027")
+    # 1. Belirli bir 2026/2027 tarihi içeren sorular (örn. "24 April 2026", "21 April 2027", "14 May 2027")
     d = _parse_specific_date(question)
-    if d is not None and (is_holiday_q or is_deadline_q):
+    if d is not None and (is_holiday_q or is_deadline_calc_q):
         st = check_date_status(d)
-        if is_deadline_q:
-            if "medical" in q:
+        if is_deadline_calc_q and not is_holiday_check_q:
+            if "medical" in q or "report" in q:
                 rule = PROCEDURES[1]
             elif "excuse" in q:
                 rule = PROCEDURES[2]
@@ -307,21 +335,36 @@ def try_deterministic_holiday_answer(question: str) -> str | None:
             ans = (
                 f"Under the current ACTIVE regulation, **{rule.label.split(' (')[0]}** must be submitted within "
                 f"**{rule.business_days} business days** ({rule.summary}) [{rule.citation}]. "
-                f"Starting from **{d.strftime('%A, %d %B %Y')}**, the calculated submission deadline is "
+                f"Starting from **{d.strftime('%A, %d %B %Y')}**, the exact submission deadline is "
                 f"**{calc['deadline'].strftime('%A, %d %B %Y')}** [{st['citation']}] [{_LAW_2429}]."
             )
             if skipped_str:
-                ans += f"\n\nSkipped non-business days in this window: {skipped_str}."
+                ans += f"\n\n**Skipped non-business days:** {skipped_str}."
+            break_hits = [
+                (row["date"], ACADEMIC_BREAK_DATES[row["date"]])
+                for row in calc["trace"]
+                if row["date"] in ACADEMIC_BREAK_DATES and row["action"].startswith("Counted")
+            ]
+            if break_hits:
+                dates_txt = ", ".join(dt.strftime("%d %B %Y") for dt, _ in break_hits)
+                brk_name, brk_cit = break_hits[0][1]
+                ans += (
+                    f"\n\n**HITL Verification Note:** {dates_txt} fall on AGU's *{brk_name}* [{brk_cit}]. "
+                    f"Because university mid-term breaks are not statutory public holidays under Law No. 2429, "
+                    f"they are counted as business days above; please confirm with the **YDYO Directorate / Student Affairs** "
+                    f"whether administrative offices remain open for submissions on those days."
+                )
             return ans
 
         if st["is_business_day"] and st["kind"] == "Business Day":
             return (
-                f"**No**, **{d.strftime('%d %B %Y')}** ({d.strftime('%A')}) is **not** an official public holiday in Turkey; "
-                f"it is a regular business day — {st['detail']} [{st['citation']}] [{_LAW_2429}]."
+                f"**No.** **{d.strftime('%A, %d %B %Y')}** does **not** count as an official public holiday in Turkey; "
+                f"it counts as a **regular business day** when calculating deadlines. "
+                f"{st['detail']} [{st['citation']}] [{_LAW_2429_M2}]."
             )
         return (
-            f"**{d.strftime('%d %B %Y')}** ({d.strftime('%A')}): **{st['kind']}** — "
-            f"{st['detail']} [{st['citation']}] [{_LAW_2429}]."
+            f"**{d.strftime('%A, %d %B %Y')}**: **{st['kind']}** — "
+            f"{st['detail']} [{st['citation']}] [{_LAW_2429_M2}]."
         )
 
     # 2. 29 Ekim / Cumhuriyet Bayramı (yıl bağımsız Kanun 2429 kuralı)

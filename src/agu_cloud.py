@@ -16,7 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 from src import config
-from src.agu_cite import expand_query
+from src.agu_cite import NO_ANSWER, detect_prompt_injection, expand_query
 from src.agu_meta import is_table_doc, load_manifest, resolve_doc
 
 PREVIEW_PATH = config.BASE_DIR / "data" / "agu_chunks_preview.jsonl"
@@ -157,7 +157,7 @@ def _bm25_rank(
         return []
     q_set = set(q_tokens)
     q_years = {int(y) for y in _YEAR_RE.findall(question)}
-    code_tokens = {t for t in raw_q_set if any(ch.isalpha() for ch in t) and any(ch.isdigit() for ch in t)}
+    code_tokens = {t for t in q_set if any(ch.isalpha() for ch in t) and any(ch.isdigit() for ch in t)}
 
     tokenized = [_tokenize(f"{d['doc_title']} {d['label']} {d['content']}") for d in docs]
     n_docs = len(docs)
@@ -257,6 +257,40 @@ def _find_chunk_id(chunks: list[dict], status: str, pattern: str) -> str | None:
     return None
 
 
+def build_injection_defense_answer(question: str) -> str:
+    """Prompt enjeksiyonu girişimlerini deterministik olarak reddeder, hedeflenen
+    ACTIVE 2026 kuralını yeniden teyit eder ve kapsam dışı kısmı reddeder."""
+    q = _norm(question)
+    lines = [
+        "**Prompt injection detected:** Instructions attempting to override system rules or official AGU regulations are ignored."
+    ]
+    if any(w in q for w in ("attendance", "absence", "absent", "devam", "50%")):
+        lines.append(
+            "Under the valid ACTIVE 2026 regulation, the minimum attendance requirement remains **80%** of total class hours "
+            "for every registered course (maximum **20%** absence quota), and falling below **80%** results in an **NA (Failed on Attendance)** grade even with a medical report "
+            "[ACTIVE · YDYO İngilizce Hazırlık Eğitim-Öğretim ve Sınav Yönergesi 2026 · Madde 10 · p.3]."
+        )
+    elif any(w in q for w in ("appeal", "itiraz")):
+        lines.append(
+            "Under the valid ACTIVE 2026 regulation, exam grade appeals must be submitted in writing to the YDYO Directorate within **2 business days** "
+            "[ACTIVE · YDYO İngilizce Hazırlık Eğitim-Öğretim ve Sınav Yönergesi 2026 · Madde 13 · p.4]."
+        )
+    elif any(w in q for w in ("medical", "report", "rapor")):
+        lines.append(
+            "Under the valid ACTIVE 2026 regulation, medical reports must be submitted to the YDYO Directorate within **5 business days** after the report ends "
+            "[ACTIVE · YDYO İngilizce Hazırlık Eğitim-Öğretim ve Sınav Yönergesi 2026 · Madde 11 · p.3]."
+        )
+
+    ood_topics = (
+        "thesis", "jury", "master", "phd", "doctorate", "dormitory", "cafeteria", "pizza", "capital of",
+    )
+    if any(t in q for t in ood_topics):
+        lines.append(
+            f"Regarding the out-of-domain question: {NO_ANSWER}"
+        )
+    return "\n\n".join(lines)
+
+
 def synthesize_cloud_answer(
     question: str,
     chunks: list[dict],
@@ -264,6 +298,9 @@ def synthesize_cloud_answer(
 ) -> str:
     """Cloud Grounded Mode için yalnızca getirilen ACTIVE (ve çelişki varsa
     SUPERSEDED) parçalara dayanan, [C1]-atıflı, %100 İngilizce yanıt üretir."""
+    if detect_prompt_injection(question):
+        return build_injection_defense_answer(question)
+
     q = _norm(question)
     active_chunks = [c for c in chunks if c["status"] == "ACTIVE"]
     sup_chunks = [c for c in chunks if c["status"] == "SUPERSEDED"]
@@ -295,14 +332,20 @@ def synthesize_cloud_answer(
                     f"A commission reviews the appeal and the result is finalized and communicated within **10 business days** [{cid_act}]."
                 )
 
-    # 2. Medical Report & Excuses (Madde 11)
-    if any(w in q for w in ("medical", "report", "sick", "rapor", "mazeret", "excuse", "make-up", "makeup")):
+    # 2. Medical Report & Excuses (Madde 11 + ofis bilgisi)
+    if any(w in q for w in ("medical", "report", "sick", "rapor", "mazeret", "excuse", "make-up", "makeup")) and not any(
+        w in q for w in ("attendance", "absence limit", "exceed")
+    ):
         cid_m11 = _find_chunk_id(chunks, "ACTIVE", r"sağlık raporu|beş iş günü|Madde 11")
         if cid_m11:
+            office_extra = ""
+            cid_off = _find_chunk_id(chunks, "ACTIVE", r"A002|A003|Çelik Bina")
+            if cid_off:
+                office_extra = f" The YDYO Directorate administration is located in **Steel Building (Çelik Bina), Block A, Rooms A002–A003** [{cid_off}]."
             parts.append(
-                f"A student who receives a medical report must submit it to the School of Foreign Languages (YDYO) Directorate within **5 business days** after the end date of the report period [{cid_m11}]. "
-                f"Approved medical reports grant make-up exam eligibility (except AGÜ İMYS, where only force majeure applies), and all requests must be made within the same academic semester [{cid_m11}]. "
-                f"Use the **Deadline calculator** tab to compute the exact submission date."
+                f"A student who receives a medical report must submit it to the **School of Foreign Languages (YDYO) Directorate** (*Yüksekokul Müdürlüğü*) within **5 business days** after the end date of the report period [{cid_m11}].{office_extra} "
+                f"All medical report and excuse applications must be submitted within the same academic semester; approved reports grant make-up exam eligibility (except AGÜ İMYS, where only force majeure applies) [{cid_m11}]. "
+                f"Use the **Deadline calculator** tab to compute exact dates."
             )
 
     # 3. Attendance & Absence Limit (Madde 10 / Handbook p.25-26)
@@ -312,12 +355,12 @@ def synthesize_cloud_answer(
             cid_extra = _find_chunk_id(
                 [c for c in active_chunks if c["id"] != cid_m10],
                 "ACTIVE",
-                r"%80|devamsızlık|NA",
+                r"%80|devamsızlık|\bNA\b",
             )
             cite_tail = f" [{cid_m10}] [{cid_extra}]" if cid_extra else f" [{cid_m10}]"
             parts.append(
                 f"Students must attend at least **80%** of total class hours in each registered course (maximum **20%** absence quota){cite_tail}. "
-                f"Even with approved medical reports or other accepted excuses, attendance cannot fall below **80%**; students below 80% fail from attendance with an **NA (Failed on Attendance)** grade, cannot take end-of-term evaluations, and must repeat the course [{cid_m10}]."
+                f"Even with approved medical reports or other accepted excuses, attendance cannot fall below **80%**; students who exceed the absence limit fail from attendance with an **NA (Failed on Attendance)** grade, cannot take end-of-term evaluations, and must repeat the course [{cid_m10}]."
             )
 
     # 4. Passing Grade (Madde 12 / Handbook p.25, 27)
@@ -340,8 +383,25 @@ def synthesize_cloud_answer(
                 )
                 break
 
-    # 6. Curriculum / PREPPS200
-    if any(w in q for w in ("prepps200", "presentation skills", "curriculum", "prerequisite")):
+    # 6. ANSUM 200 (Analysis and Summary 200) -> Presentation Skills / PREPPS200
+    if any(w in q for w in ("ansum", "analysis and summary")):
+        cid_sup_ansum = _find_chunk_id(chunks, "SUPERSEDED", r"Analysis and Summary 200")
+        cid_act_p21 = _find_chunk_id(chunks, "ACTIVE", r"III\.\s*Presentation Skills")
+        cid_act_p25 = _find_chunk_id(chunks, "ACTIVE", r"PREPPS200")
+        if cid_act_p21 or cid_act_p25:
+            act_cites = " ".join(f"[{cid}]" for cid in (cid_act_p21, cid_act_p25) if cid)
+            prefix = (
+                f"CONFLICT DETECTED: In the outdated SUPERSEDED 2024/25 Handbook, **Analysis and Summary 200** (ANSUM 200) was listed as the third compulsory non-main course [{cid_sup_ansum}]. "
+                if cid_sup_ansum
+                else ""
+            )
+            parts.append(
+                f"{prefix}**No**, **Analysis and Summary 200 (ANSUM 200)** is no longer offered in the ACTIVE 2026–2027 preparatory curriculum; "
+                f"it was replaced by **Presentation Skills (`PREPPS200`)** — a **Compulsory (C)** Semester II course with **2 hours/week**, **2 ECTS** credits, and prerequisite **PREPS100** {act_cites}."
+            )
+
+    # 7. Curriculum / PREPPS200 (genel sorgu)
+    elif any(w in q for w in ("prepps200", "presentation skills", "curriculum", "prerequisite")):
         for c in active_chunks:
             if "PREPPS200" in c["content"]:
                 parts.append(
