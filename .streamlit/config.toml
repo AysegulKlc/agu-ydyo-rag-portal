@@ -1,0 +1,11 @@
+[server]
+# Foundry Local çağrıları uzun sürebiliyor (30-40 sn); Streamlit'in dosya
+# izleme (file watcher) mekanizması bu sırada bazen isteği "Operation was
+# cancelled" hatasıyla kesiyor. Bu ayar o sorunu kalıcı olarak çözer.
+fileWatcherType = "none"
+
+[theme]
+primaryColor = "#0F274A"
+backgroundColor = "#F4F6F9"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1E293B"

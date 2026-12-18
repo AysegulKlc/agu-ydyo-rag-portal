@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Test önbelleği
+.pytest_cache/
+
+# Foundry Local model cache (indirilen modeller - GB seviyesinde, repoya girmemeli)
+foundry_local_data/
+
+# SQLite veritabanı (yerel indeks, repoya girmemeli)
+db/rag.db
+db/*.db
+db/*.sqlite3
+!db/.gitkeep
+
+# Ortam değişkenleri
+.env
+
+# Editör/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
