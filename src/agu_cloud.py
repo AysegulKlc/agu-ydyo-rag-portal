@@ -26,12 +26,16 @@ _TOKEN_RE = re.compile(r"%?\w+", re.UNICODE)
 _YEAR_RE = re.compile(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)")
 
 _STOPWORDS = frozenset({
-    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does", "for",
-    "from", "has", "have", "how", "i", "if", "in", "is", "it", "many", "me",
-    "must", "my", "of", "on", "or", "the", "there", "to", "what", "when",
-    "where", "which", "who", "will", "with", "within", "you", "your",
-    "bir", "bu", "da", "de", "ile", "ise", "mi", "mı", "mu", "mü", "ne",
-    "nedir", "ve", "veya",
+    "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
+    "for", "from", "good", "has", "have", "how", "i", "if", "in", "is", "it",
+    "many", "me", "much", "must", "my", "near", "of", "on", "or", "place",
+    "please", "recommend", "the", "there", "to", "today", "what", "when", "where",
+    "which", "who", "will", "with", "within", "you", "your",
+    # Kurum / genel korpus kelimeleri (tek başına alan-içi eşleşme sayılmamalı)
+    "agu", "university", "universite", "universitesi", "campus", "kampus",
+    "turkey", "turkish", "turkiye", "student", "students", "program", "ydyo",
+    # Türkçe bağlaç / soru edatları
+    "bir", "bu", "da", "de", "ile", "ise", "mi", "mu", "ne", "nedir", "ve", "veya",
 })
 
 _TR_FOLD = str.maketrans({"İ": "i", "I": "i", "ı": "i", "Ğ": "g", "ğ": "g",

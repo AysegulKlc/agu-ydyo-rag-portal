@@ -234,3 +234,36 @@ def test_cloud_mode_real_jsonl_and_portal_ui(monkeypatch):
     at.button(key="nav_Corpus & versions").click().run()
     assert not at.exception
     assert any("data/agu_chunks_preview.jsonl" in c.value for c in at.caption)
+
+
+OOD_QUESTIONS = [
+    "How much are the dormitory fees at AGU?",
+    "What is on the cafeteria menu today?",
+    "Can you recommend a good pizza place near campus?",
+    "What is the capital of France?",
+]
+
+
+def test_out_of_domain_rejected_in_local_and_cloud_modes(env, monkeypatch):
+    from src import agu_cloud
+
+    # 1. Local modda 4 kapsam dışı sorunun tamamı LLM çağrılmadan reddedilmeli
+    monkeypatch.delenv("AGU_FORCE_CLOUD", raising=False)
+    env.reply = "should not be called"
+    for q in OOD_QUESTIONS:
+        res = agu_rag.answer_query(q)
+        assert res["mode"] == "local"
+        assert res["abstained"] is True
+        assert res["answer"] == NO_ANSWER
+    assert env.calls == 0
+
+    # 2. Cloud modda gerçek JSONL korpusuyla 4 kapsam dışı sorunun tamamı reddedilmeli
+    if not agu_cloud.PREVIEW_PATH.exists():
+        pytest.skip("data/agu_chunks_preview.jsonl yok")
+    monkeypatch.setenv("AGU_FORCE_CLOUD", "1")
+    monkeypatch.setattr(agu_cloud, "_cloud_cache", None)
+    for q in OOD_QUESTIONS:
+        res = agu_rag.answer_query(q)
+        assert res["mode"] == "cloud"
+        assert res["abstained"] is True, f"Cloud mode should abstain on: {q!r} -> {res['answer']}"
+        assert res["answer"] == NO_ANSWER
