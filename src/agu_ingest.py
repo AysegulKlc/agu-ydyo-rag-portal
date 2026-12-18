@@ -10,6 +10,7 @@ Sonra gerçek yazma:
 """
 
 import argparse
+import importlib
 import json
 import logging
 import os
@@ -163,7 +164,7 @@ def _ocr_images_tesseract(image_paths: list[Path]) -> list[str]:
     if not image_paths or not shutil.which("tesseract"):
         return []
     try:
-        import pytesseract
+        pytesseract = importlib.import_module("pytesseract")
         from PIL import Image
     except ImportError:
         return []
@@ -315,7 +316,7 @@ def main() -> None:
                 "part": c.part,
                 "text": c.text,
             })
-        if args.inspect or not chunks:
+        if args.inspect or not chunks or embed_client is None or agu_store_mod is None or conn is None:
             continue
 
         texts = [f"{doc.title} | {c.label}\n{c.text}" for c in chunks]
@@ -337,4 +338,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
- 
